@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Risk Ladder Hybrid Prototype</title>
+
+<style>
+
+body{
+margin:0;
+background:#0b0f18;
+font-family:system-ui;
+color:white;
+text-align:center;
+}
+
+/* Title */
+
+h1{
+color:#ffcc00;
+margin-top:20px;
+}
+
+/* Ladder */
+
+#ladder{
+display:flex;
+flex-direction:column-reverse;
+align-items:center;
+margin-top:30px;
+margin-bottom:170px;
+gap:12px;
+}
+
+.step{
+width:180px;
+height:50px;
+background:#151a24;
+border-radius:12px;
+display:flex;
+align-items:center;
+justify-content:center;
+opacity:.35;
+transition:.3s;
+border:1px solid #1f2635;
+}
+
+.active{
+background:#ff7a00;
+opacity:1;
+transform:scale(1.08);
+box-shadow:0 0 25px rgba(255,122,0,.7);
+}
+
+.hype{
+animation:electric 1s infinite alternate;
+}
+
+@keyframes electric{
+from{
+box-shadow:0 0 10px rgba(0,140,255,.3);
+border-color:#004cff;
+}
+to{
+box-shadow:0 0 28px rgba(0,140,255,.9);
+border-color:#2b7bff;
+}
+}
+
+/* Roll Box */
+
+#rollBox{
+margin:40px auto;
+height:45px;
+width:80%;
+background:#1a1f2d;
+border-radius:14px;
+display:flex;
+align-items:center;
+justify-content:center;
+font-size:22px;
+font-weight:bold;
+}
+
+/* Bottom Panel */
+
+#bottomPanel{
+position:fixed;
+bottom:0;
+width:100%;
+background:#121722;
+padding:20px 10px 30px 10px;
+box-shadow:0 -10px 30px rgba(0,0,0,.7);
+}
+
+button{
+padding:14px 28px;
+margin:8px;
+border-radius:10px;
+background:#101722;
+color:white;
+border:2px solid #ff7a00;
+font-size:16px;
+cursor:pointer;
+}
+
+/* Info Panel */
+
+#info{
+margin-top:10px;
+font-size:14px;
+opacity:.8;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>Risk Ladder</h1>
+
+<div id="ladder"></div>
+
+<div id="rollBox"></div>
+
+<div id="status"></div>
+
+<div id="info">
+RTP: <span id="rtp">0</span>%
+| Balance: $<span id="balance">1000</span>
+| Streak: <span id="streak">0</span>
+</div>
+
+<div id="bottomPanel">
+
+Bet $
+<input type="number" id="bet" value="10">
+
+<br>
+
+<button onclick="climb()">Climb</button>
+<button onclick="cashOut()">Cash Out</button>
+<button onclick="toggleLiveStats()">Live Stats</button>
+<button onclick="toggleProbability()">Probability</button>
+
+</div>
+
+<script>
+
+/* GAME STATE */
+
+let multipliers=[];
+let survivalCurve=[];
+let step=-1;
+let active=false;
+
+let totalBet=0;
+let totalPayout=0;
+
+let balance=1000;
+let streak=0;
+
+let stormChance=0.06;
+
+/* RTP TRACKING */
+
+function updateRTP(){
+
+if(totalBet===0) return;
+
+let rtp=(totalPayout/totalBet)*100;
+
+document.getElementById("rtp").innerText=
+rtp.toFixed(2);
+
+}
+
+/* LADDER GENERATION */
+
+function generateLadder(){
+
+let ladder=document.getElementById("ladder");
+
+ladder.innerHTML="";
+
+multipliers=[];
+survivalCurve=[];
+
+let base=1.1;
+
+for(let i=0;i<10;i++){
+
+base*=1.12+Math.random()*0.1;
+
+let value=parseFloat(base.toFixed(2));
+
+if(i===9) value+=Math.random()*150;
+
+multipliers.push(value);
+
+/* survival hybrid curve */
+
+survivalCurve.push(
+Math.max(0.85,0.97-i*0.005)
+);
+
+let div=document.createElement("div");
+div.className="step";
+div.id="step"+i;
+div.innerText=value+"x";
+
+ladder.appendChild(div);
+}
+
+step=-1;
+active=true;
+}
+
+/* CLIMB */
+
+function climb(){
+
+if(!active){
+generateLadder();
+return;
+}
+
+let bet=parseFloat(document.getElementById("bet").value);
+
+if(step===-1 && bet>balance) return;
+
+if(step===-1){
+balance-=bet;
+totalBet+=bet;
+}
+
+step++;
+
+let roll=Math.random()*100;
+
+document.getElementById("rollBox").innerText=
+"Roll "+roll.toFixed(1);
+
+setTimeout(()=>{
+
+let threshold=(85+step*3)+Math.random()*8;
+
+if(roll>threshold){
+collapse();
+return;
+}
+
+activateStep();
+
+},200);
+
+}
+
+/* STEP ACTIVATE */
+
+function activateStep(){
+
+let div=document.getElementById("step"+step);
+
+if(!div) return;
+
+div.classList.add("active");
+
+if(step>=6){
+div.classList.add("hype");
+}
+
+}
+
+/* CASHOUT */
+
+function cashOut(){
+
+if(!active || step<0) return;
+
+let bet=parseFloat(document.getElementById("bet").value);
+
+let payout=bet*(multipliers[step]||1);
+
+balance+=payout;
+totalPayout+=payout;
+
+streak++;
+
+document.getElementById("status").innerText=
+"Cashout $" + payout.toFixed(2);
+
+active=false;
+
+updateRTP();
+
+setTimeout(generateLadder,3000);
+}
+
+/* COLLAPSE */
+
+function collapse(){
+
+document.body.classList.add("flash");
+
+setTimeout(()=>{
+document.body.classList.remove("flash");
+},250);
+
+document.getElementById("status").innerText="Collapse";
+
+streak=0;
+active=false;
+
+updateRTP();
+
+setTimeout(generateLadder,3000);
+}
+
+/* STORM FEATURE */
+
+function triggerStorm(){
+
+if(Math.random()<stormChance){
+
+let bonus=Math.random()<0.02 ? 3.5 : 1.6;
+
+if(step>=9){
+multipliers[9]*=bonus;
+}
+
+document.getElementById("status").innerText=
+"🌩 Storm Event!";
+}
+
+}
+
+/* PANEL TOGGLES (PLACEHOLDER) */
+
+function toggleLiveStats(){
+alert("Live stats panel placeholder");
+}
+
+function toggleProbability(){
+alert("Probability panel placeholder");
+}
+
+/* INIT */
+
+generateLadder();
+
+</script>
+
+</body>
+</html>
